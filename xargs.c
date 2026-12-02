@@ -1,5 +1,9 @@
 /* See LICENSE file for copyright and license details. */
+#ifndef __human68k__
 #include <sys/wait.h>
+#else
+#include "spawn.h"
+#endif
 
 #include <errno.h>
 #include <limits.h>
@@ -17,7 +21,9 @@ static int inputc(void);
 static void fillargbuf(int);
 static int eatspace(void);
 static int parsequote(int);
+#ifndef __human68k__
 static int parseescape(void);
+#endif
 static char *poparg(void);
 static void waitchld(int);
 static void spawn(void);
@@ -32,9 +38,40 @@ static char  *argb;
 static char  **cmd;
 static char  *eofstr;
 
+#ifdef __human68k__
+static char  *inbuf;
+static size_t inlen;
+static size_t inpos;
+
+static void
+slurp_stdin(void)
+{
+	size_t cap = 4096;
+	int ch;
+
+	inbuf = emalloc(cap);
+	inlen = 0;
+	inpos = 0;
+	while ((ch = getc(stdin)) != EOF) {
+		if (inlen >= cap) {
+			cap *= 2;
+			inbuf = erealloc(inbuf, cap);
+		}
+		inbuf[inlen++] = (char)ch;
+	}
+	if (ferror(stdin))
+		eprintf("getc <stdin>:");
+}
+#endif
+
 static int
 inputc(void)
 {
+#ifdef __human68k__
+	if (inpos >= inlen)
+		return EOF;
+	return (unsigned char)inbuf[inpos++];
+#else
 	int ch;
 
 	ch = getc(stdin);
@@ -42,6 +79,7 @@ inputc(void)
 		eprintf("getc <stdin>:");
 
 	return ch;
+#endif
 }
 
 static void
@@ -61,7 +99,11 @@ eatspace(void)
 
 	while ((ch = inputc()) != EOF) {
 		if (nulflag || !(ch == ' ' || ch == '\t' || ch == '\n')) {
+#ifdef __human68k__
+			inpos--;
+#else
 			ungetc(ch, stdin);
+#endif
 			return ch;
 		}
 	}
@@ -85,6 +127,7 @@ parsequote(int q)
 	return -1;
 }
 
+#ifndef __human68k__
 static int
 parseescape(void)
 {
@@ -98,6 +141,7 @@ parseescape(void)
 
 	return -1;
 }
+#endif
 
 static char *
 poparg(void)
@@ -131,10 +175,12 @@ poparg(void)
 			if (parsequote('\"') < 0)
 				eprintf("unterminated double quote\n");
 			break;
+#ifndef __human68k__
 		case '\\':
 			if (parseescape() < 0)
 				eprintf("backslash at EOF\n");
 			break;
+#endif
 		default:
 		fill:
 			fillargbuf(ch);
@@ -151,6 +197,9 @@ out:
 static void
 waitchld(int waitall)
 {
+#ifdef __human68k__
+	(void)waitall;
+#else
 	pid_t pid;
 	int status;
 
@@ -172,6 +221,7 @@ waitchld(int waitall)
 	}
 	if (pid == -1 && errno != ECHILD)
 		eprintf("waitpid:");
+#endif
 }
 
 static int
@@ -180,7 +230,11 @@ prompt(void)
 	FILE *fp;
 	int ch, ret;
 
+#ifdef __human68k__
+	if (!(fp = fopen("CON", "r")))
+#else
 	if (!(fp = fopen("/dev/tty", "r")))
+#endif
 		return -1;
 
 	fputs("?...", stderr);
@@ -226,6 +280,26 @@ spawn(void)
 	}
 
 dospawn:
+#ifdef __human68k__
+	{
+		int rc, status;
+		fflush(stdout);
+		fflush(stderr);
+		rc = spawnvp(P_WAIT, *cmd, cmd);
+		if (rc < 0) {
+			savederrno = errno;
+			weprintf("spawnvp %s:", *cmd);
+			exit(126 + (savederrno == ENOENT));
+		}
+		status = rc & 0xff;
+		if (status == 255)
+			exit(124);
+		if (status == 127 || status == 126)
+			exit(status);
+		if (status)
+			nerrors++;
+	}
+#else
 	switch (fork()) {
 	case -1:
 		eprintf("fork:");
@@ -237,6 +311,7 @@ dospawn:
 	}
 	curprocs++;
 	waitchld(0);
+#endif
 }
 
 static void
@@ -255,10 +330,14 @@ main(int argc, char *argv[])
 	char *arg = "";
 	char *replstr;
 
+#ifdef __human68k__
+	argmaxsz = 8192;
+#else
 	if ((argmaxsz = sysconf(_SC_ARG_MAX)) == (size_t)-1)
 		argmaxsz = _POSIX_ARG_MAX;
 	/* Leave some room for environment variables */
 	argmaxsz -= 4096;
+#endif
 	cmd = emalloc(NARGS * sizeof(*cmd));
 
 	ARGBEGIN {
@@ -301,6 +380,10 @@ main(int argc, char *argv[])
 		usage();
 	} ARGEND
 
+#ifdef __human68k__
+	slurp_stdin();
+#endif
+
 	do {
 		argsz = 0; i = 0; a = 0;
 		if (argc) {
@@ -309,8 +392,13 @@ main(int argc, char *argv[])
 				argsz += strlen(cmd[i]) + 1;
 			}
 		} else {
+#ifdef __human68k__
+			cmd[i] = estrdup("echo");
+			argsz += strlen("echo") + 1;
+#else
 			cmd[i] = estrdup("/bin/echo");
 			argsz += strlen("/bin/echo") + 1;
+#endif
 			i++;
 		}
 		while (leftover || (arg = poparg())) {
@@ -325,6 +413,7 @@ main(int argc, char *argv[])
 			if (!Iflag) {
 				cmd[i] = estrdup(arg);
 				argsz += arglen + 1;
+				i++;
 			} else {
 				for (j = 1; j < i; j++) {
 					char *p = cmd[j];
@@ -335,7 +424,6 @@ main(int argc, char *argv[])
 				}
 			}
 
-			i++;
 			a++;
 			leftover = 0;
 			if (nflag && a >= maxargs)
@@ -353,10 +441,17 @@ main(int argc, char *argv[])
 	} while (arg);
 
 	free(argb);
+#ifdef __human68k__
+	free(inbuf);
+#endif
 
 	waitchld(1);
 
+#ifdef __human68k__
+	if (nerrors || fshut(stdout, "<stdout>"))
+#else
 	if (nerrors || (fshut(stdin, "<stdin>") | fshut(stdout, "<stdout>")))
+#endif
 		ret = 123;
 
 	return ret;
