@@ -67,8 +67,13 @@ addpatternfile(FILE *fp)
 	ssize_t len = 0;
 
 	while ((len = getline(&buf, &size, fp)) > 0) {
+#ifdef __human68k__
+		while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r'))
+		    buf[--len] = '\0';
+#else
 		if (buf[len - 1] == '\n')
 			buf[len - 1] = '\0';
+#endif
 		addpattern(buf);
 	}
 	if (ferror(fp))
@@ -87,9 +92,14 @@ grep(FILE *fp, const char *str)
 
 	for (n = 1; (len = getline(&buf, &size, fp)) > 0; n++) {
 		/* Remove the trailing newline if one is present. */
+#ifdef __human68k__
+		while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r'))
+		    buf[--len] = '\0';
+#else
 		if (buf[len - 1] == '\n')
 			buf[len - 1] = '\0';
-		match = 0;
+#endif
+			match = 0;
 		SLIST_FOREACH(pnode, &phead, entry) {
 			if (Fflag) {
 				if (xflag) {
