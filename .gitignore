@@ -109,3 +109,6 @@
 /yes
 /tests/test.log
 /tests/test.lst
+/.agents/
+/.vscode/
+/*.x
