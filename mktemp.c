@@ -7,6 +7,27 @@
 
 #include "util.h"
 
+#ifdef __human68k__
+static int
+ends_with_sep(const char *s, size_t len)
+{
+	size_t i = 0;
+	int last_is_sep = 0;
+
+	while (i < len) {
+		unsigned char c = (unsigned char)s[i];
+		if ((c >= 0x81 && c <= 0x9F) || (c >= 0xE0 && c <= 0xFC)) {
+			last_is_sep = 0;
+			i += 2;
+		} else {
+			last_is_sep = (c == '/' || c == '\\' || c == ':');
+			i += 1;
+		}
+	}
+	return last_is_sep;
+}
+#endif
+
 static void
 usage(void)
 {
@@ -17,7 +38,11 @@ int
 main(int argc, char *argv[])
 {
 	int dflag = 0, pflag = 0, qflag = 0, tflag = 0, uflag = 0, fd;
+#ifdef __human68k__
+	char *template = "tmXXXXXX", *tmpdir = "", *pdir,
+#else
 	char *template = "tmp.XXXXXXXXXX", *tmpdir = "", *pdir,
+#endif
 	     *p, path[PATH_MAX], tmp[PATH_MAX];
 	size_t len;
 
@@ -50,15 +75,35 @@ main(int argc, char *argv[])
 	if (!argc || pflag || tflag) {
 		if ((p = getenv("TMPDIR")))
 			tmpdir = p;
+#ifdef __human68k__
+		else if ((p = getenv("TEMP")))
+			tmpdir = p;
+		else if ((p = getenv("TMP")))
+			tmpdir = p;
+		else if (pflag)
+			tmpdir = pdir;
+		else
+			tmpdir = "";
+#else
 		else if (pflag)
 			tmpdir = pdir;
 		else
 			tmpdir = "/tmp";
+#endif
 	}
 
+#ifdef __human68k__
+	if (strcmp(tmpdir, ".") == 0)
+		tmpdir = "";
+#endif
 	len = estrlcpy(path, tmpdir, sizeof(path));
+#ifdef __human68k__
+	if (len > 0 && !ends_with_sep(path, len))
+		estrlcat(path, "\\", sizeof(path));
+#else
 	if (path[0] && path[len - 1] != '/')
 		estrlcat(path, "/", sizeof(path));
+#endif
 
 	estrlcpy(tmp, template, sizeof(tmp));
 	p = dirname(tmp);
@@ -83,8 +128,16 @@ main(int argc, char *argv[])
 		if (close(fd))
 			eprintf("close %s:", path);
 	}
-	if (uflag)
+	if (uflag) {
+#ifdef __human68k__
+		if (dflag)
+			rmdir(path);
+		else
+			unlink(path);
+#else
 		unlink(path);
+#endif
+	}
 	puts(path);
 
 	efshut(stdout, "<stdout>");
