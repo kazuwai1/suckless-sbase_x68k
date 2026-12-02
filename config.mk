@@ -6,14 +6,12 @@ PREFIX = /usr/local
 MANPREFIX = $(PREFIX)/share/man
 
 # tools
-#CC =
-#AR =
-RANLIB = ranlib
-# OpenBSD requires SMAKE to be scripts/make
-# SMAKE = scripts/make
+CC = m68k-xelf-gcc
+AR = m68k-xelf-ar
+RANLIB = m68k-xelf-ranlib
 SMAKE = $(MAKE)
 
-# -lrt might be needed on some systems
-# -DYYDEBUG adds more debug info when yacc is involved
-# CFLAGS   =
-# LDFLAGS  =
+# flags
+ARFLAGS  = -rvU
+CFLAGS   = -m68000 -Os -std=c99 -Wall -I. -ffunction-sections -fdata-sections
+LDFLAGS  = -s -specs=hupair.specs -Wl,--gc-sections
