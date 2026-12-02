@@ -4,6 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#ifdef __human68k__
+#include "spawn.h"
+#endif
 
 #include "util.h"
 
@@ -36,10 +39,23 @@ main(int argc, char *argv[])
 		putenv(*argv);
 
 	if (*argv) {
+#ifdef __human68k__
+		int rc;
+		fflush(stdout);
+		fflush(stderr);
+		rc = spawnvp(P_WAIT, *argv, argv);
+		if (rc < 0) {
+			savederrno = errno;
+			weprintf("spawnvp %s:", *argv);
+			return 126 + (savederrno == ENOENT);
+		}
+		return rc & 0xff;
+#else
 		execvp(*argv, argv);
 		savederrno = errno;
 		weprintf("execvp %s:", *argv);
 		_exit(126 + (savederrno == ENOENT));
+#endif
 	}
 
 	for (; *environ; environ++)
