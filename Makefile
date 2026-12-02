@@ -10,6 +10,7 @@ CPPFLAGS =\
 	-D_NETBSD_SOURCE \
 	-D_BSD_SOURCE \
 	-D_XOPEN_SOURCE=700 \
+	-D_POSIX_C_SOURCE=200809L \
 	-D_FILE_OFFSET_BITS=64
 
 HDR =\
@@ -52,29 +53,24 @@ LIBUTFOBJ =\
 	libutf/utftorunestr.o
 
 LIBUTILOBJ =\
+	libutil/compat.o\
 	libutil/concat.o\
-	libutil/cp.o\
 	libutil/crypt.o\
 	libutil/confirm.o\
 	libutil/ealloc.o\
-	libutil/enmasse.o\
 	libutil/eprintf.o\
 	libutil/eregcomp.o\
 	libutil/estrtod.o\
-	libutil/fnck.o\
 	libutil/fshut.o\
 	libutil/getlines.o\
 	libutil/human.o\
 	libutil/linecmp.o\
 	libutil/md5.o\
 	libutil/memmem.o\
-	libutil/mkdirp.o\
 	libutil/mode.o\
 	libutil/parseoffset.o\
 	libutil/putword.o\
 	libutil/reallocarray.o\
-	libutil/recurse.o\
-	libutil/rm.o\
 	libutil/sha1.o\
 	libutil/sha224.o\
 	libutil/sha256.o\
@@ -91,73 +87,39 @@ LIBUTILOBJ =\
 	libutil/unescape.o\
 	libutil/writeall.o
 
-LIB = libutf.a libutil.a
+#NO BUILD UTIL
+LIBUTILNOBUILDOBJ =\
+	libutil/cp.o\
+	libutil/enmasse.o\
+	libutil/fnck.o\
+	libutil/mkdirp.o\
+	libutil/recurse.o\
+	libutil/rm.o\
+	dummy.o
+
+LIB = libutf.a libutil.a libspawn.a libonig.a
 
 BIN =\
 	basename\
-	bc\
 	cal\
-	cat\
-	chgrp\
-	chmod\
-	chown\
-	chroot\
 	cksum\
 	cmp\
-	cols\
-	comm\
-	cp\
-	cron\
-	cut\
-	date\
 	dc\
-	dd\
 	dirname\
-	du\
 	echo\
-	ed\
 	env\
-	expand\
 	expr\
 	false\
-	find\
-	flock\
-	fold\
-	getconf\
 	grep\
-	head\
-	hostname\
-	join\
-	kill\
-	link\
-	ln\
-	logger\
-	logname\
-	ls\
-	make/make\
 	md5sum\
-	mkdir\
-	mkfifo\
-	mknod\
 	mktemp\
-	mv\
-	nice\
 	nl\
-	nohup\
 	od\
-	paste\
 	pathchk\
 	printenv\
 	printf\
 	pwd\
-	readlink\
-	renice\
-	rev\
-	rm\
-	rmdir\
-	sed\
 	seq\
-	setsid\
 	sha1sum\
 	sha224sum\
 	sha256sum\
@@ -165,35 +127,88 @@ BIN =\
 	sha512sum\
 	sha512-224sum\
 	sha512-256sum\
-	sleep\
 	sort\
-	split\
 	sponge\
-	strings\
-	sync\
-	tail\
-	tar\
-	tee\
 	test\
-	tftp\
 	time\
-	touch\
-	tr\
 	true\
 	tsort\
-	tty\
-	uname\
-	unexpand\
-	uniq\
-	unlink\
 	uudecode\
 	uuencode\
-	wc\
 	which\
+	xargs
+
+# 後回し(put off)
+PUTOFF_BIN =\
+	bc\
+	ed\
+	find\
+	make/make\
+	sed\
+	tar\
+	dummy
+
+#NO BUILD BIN
+NO_BUILD_BIN = \
+	cat\
+	chmod\
+	comm\
+	cp\
+	cut\
+	date\
+	dd\
+	du\
+	expand\
+	head\
+	join\
+	ln\
+	ls\
+	mkdir\
+	mv\
+	paste\
+	rev\
+	rm\
+	rmdir\
+	split\
+	strings\
+	tail\
+	tee\
+	touch\
+	tr\
+	unexpand\
+	uniq\
+	wc\
+	dummy
+
+NONEED_BIN = \
+	chgrp\
+	chown\
+	chroot\
+	cols\
+	cron\
+	flock\
+	getconf\
+	hostname\
+	kill\
+	link\
+	logger\
+	logname\
+	mkfifo\
+	mknod\
+	nice\
+	nohup\
+	readlink\
+	renice\
+	setsid\
+	sleep\
+	sync\
+	tty\
+	uname\
+	unlink\
 	whoami\
-	xargs\
 	xinstall\
-	yes
+	yes\
+	dummy
 
 MAKEOBJ =\
 	make/defaults.o\
@@ -204,8 +219,9 @@ MAKEOBJ =\
 
 OBJ = $(LIBUTFOBJ) $(LIBUTILOBJ) $(MAKEOBJ)
 
-all: scripts/make
-	+@$(SMAKE) $(BIN)
+#all: scripts/make
+#	+@$(SMAKE) $(BIN)
+all: $(BIN)
 
 scripts/make:
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ make/*.c
@@ -277,7 +293,7 @@ sbase-box: $(BIN)
 clean:
 	@cd tests && $(MAKE) clean
 	rm -f *.o
-	rm -f $(BIN) $(LIB) sbase-box sbase-$(VERSION).tar.gz
+	rm -f $(BIN) libutf.a libutil.a sbase-box sbase-$(VERSION).tar.gz
 	rm -f scripts/make
 	rm -f getconf.h bc.c
 	rm -f proto
