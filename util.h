@@ -95,3 +95,9 @@ int mkdirp(const char *, mode_t, mode_t);
 #undef memmem
 #define memmem xmemmem
 void *memmem(const void *, size_t, const void *, size_t);
+
+#ifdef __human68k__
+struct stat;
+int x68_stat(const char *path, struct stat *buf);
+#define stat(path, buf) x68_stat((path), (buf))
+#endif
