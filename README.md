@@ -22,7 +22,7 @@ ITA TOOLBOX や gnu 系ツールなど、2026年現在でも github や vector �
 
 ## ライセンス
 - suckless-sbase自体のライセンスは [LICENSE](./LICENSE)を参照ください  
-- 鬼車のライセンスは [refex.h](./regex.h) の記述を参照ください
+- 鬼車のライセンスは [COPYING](./COPYING_oniguruma) の記述を参照ください
 
 以下はオリジナルの README の記述になります  
 
