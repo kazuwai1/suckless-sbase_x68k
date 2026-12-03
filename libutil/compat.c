@@ -10,12 +10,7 @@
 #include <time.h>
 
 #ifdef __human68k__
-
-int
-lstat(const char *path, struct stat *buf)
-{
-	return stat(path, buf);
-}
+#include <x68k/dos.h>
 
 static int
 is_sep(char c)
@@ -27,6 +22,63 @@ static int
 is_sjis_lead(unsigned char c)
 {
 	return (c >= 0x81 && c <= 0x9F) || (c >= 0xE0 && c <= 0xFC);
+}
+
+static int
+is_drive_or_root(const char *path, int *out_drv)
+{
+	int drv = -1;
+	const char *p = path;
+
+	if (!p || !*p)
+		return 0;
+
+	if (((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) && p[1] == ':') {
+		drv = (p[0] >= 'a') ? (p[0] - 'a') : (p[0] - 'A');
+		p += 2;
+	}
+
+	/* "A:" のみ、または "/" "\" "A:/" "A:\" */
+	if ((drv >= 0 && *p == '\0') || (is_sep(p[0]) && p[1] == '\0')) {
+		*out_drv = (drv >= 0) ? drv : _dos_curdrv();
+		return 1;
+	}
+	return 0;
+}
+
+int
+x68_stat(const char *path, struct stat *buf)
+{
+	int drv;
+
+	if (is_drive_or_root(path, &drv)) {
+		/* mode=0(状態取得), mb=drv+1 (1=A:, 2=B:, ...) */
+		int status = _dos_drvctrl(0, drv + 1);
+		/* 負値は無効ドライブ、bit 2 (0x04) は準備未完了、bit 1 (0x02) がメディア挿入済 */
+		if (status < 0 || (status & 0x04) || !(status & 0x02)) {
+			errno = ENOENT;
+			return -1;
+		}
+		memset(buf, 0, sizeof(*buf));
+		buf->st_dev = (dev_t)drv;
+		buf->st_ino = 1;
+		buf->st_mode = S_IFDIR | 0777;
+		buf->st_nlink = 2;
+		return 0;
+	}
+	return stat(path, buf);
+}
+
+int
+lstat(const char *path, struct stat *buf)
+{
+	int attr = _dos_chmod(path, -1);
+	if (attr >= 0 && (attr & 0x40)) {
+		memset(buf, 0, sizeof(*buf));
+		buf->st_mode = S_IFLNK | 0777;
+		return 0;
+	}
+	return x68_stat(path, buf);
 }
 
 /*
@@ -187,6 +239,35 @@ umask(mode_t mask)
 	return 0022;
 }
 
+static int
+has_exec_ext(const char *path)
+{
+	const char *p = path;
+	const char *last_dot = NULL;
+
+	while (*p) {
+		if (is_sjis_lead((unsigned char)*p) && p[1] != '\0') {
+			p += 2;
+		} else if (is_sep(*p) || *p == ':') {
+			last_dot = NULL;
+			p++;
+		} else if (*p == '.') {
+			last_dot = p;
+			p++;
+		} else {
+			p++;
+		}
+	}
+
+	if (!last_dot)
+		return 0;
+
+	return !strcasecmp(last_dot, ".x") ||
+	       !strcasecmp(last_dot, ".r") ||
+	       !strcasecmp(last_dot, ".z") ||
+	       !strcasecmp(last_dot, ".bat");
+}
+
 int
 faccessat(int dirfd, const char *pathname, int mode, int flags)
 {
@@ -194,11 +275,22 @@ faccessat(int dirfd, const char *pathname, int mode, int flags)
 
 	(void)dirfd;
 	(void)flags;
-	if (stat(pathname, &st) < 0)
+	if (x68_stat(pathname, &st) < 0)
 		return -1;
 	if ((mode & W_OK) && !(st.st_mode & S_IWUSR)) {
 		errno = EACCES;
 		return -1;
+	}
+	if (mode & X_OK) {
+		int attr = _dos_chmod(pathname, -1);
+		int is_exec = (st.st_mode & S_IXUSR) ||
+		              S_ISDIR(st.st_mode) ||
+		              (attr >= 0 && (attr & 0x80)) ||
+		              has_exec_ext(pathname);
+		if (!is_exec) {
+			errno = EACCES;
+			return -1;
+		}
 	}
 	return 0;
 }
