@@ -228,17 +228,53 @@ fourarg(char *argv[])
 	return 0; /* not reached */
 }
 
+#ifdef __human68k__
+static int
+is_lbracket_argv0(const char *s)
+{
+	const char *p = s;
+	const char *base = s;
+
+	if (!s || !*s)
+		return 0;
+
+	while (*p) {
+		unsigned char c = (unsigned char)*p;
+		if ((c >= 0x81 && c <= 0x9F) || (c >= 0xE0 && c <= 0xFC)) {
+			if (p[1] != '\0')
+				p += 2;
+			else
+				p++;
+		} else if (*p == '/' || *p == '\\' || *p == ':') {
+			base = p + 1;
+			p++;
+		} else {
+			p++;
+		}
+	}
+
+	return strcmp(base, "[") == 0 || strcasecmp(base, "[.x") == 0;
+}
+#endif
+
 int
 main(int argc, char *argv[])
 {
 	int (*narg[])(char *[]) = { noarg, onearg, twoarg, threearg, fourarg };
+#ifndef __human68k__
 	size_t len;
+#endif
 
 	argv0 = *argv, argv0 ? (argc--, argv++) : (void *)0;
 
+#ifdef __human68k__
+	if (is_lbracket_argv0(argv0) && (!argc || strcmp(argv[--argc], "]")))
+		enprintf(2, "no matching ]\n");
+#else
 	len = argv0 ? strlen(argv0) : 0;
 	if (len && argv0[--len] == '[' && (!len || argv0[--len] == '/') && strcmp(argv[--argc], "]"))
 		enprintf(2, "no matching ]\n");
+#endif
 
 	if (argc > 4)
 		enprintf(2, "too many arguments\n");
