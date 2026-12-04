@@ -115,7 +115,11 @@ main(int argc, char *argv[])
 			if (!strcmp(*argv, "-")) {
 				*argv = "<stdin>";
 				fd = 0;
-			} else if ((fd = open(*argv, O_RDONLY)) < 0) {
+#ifdef __human68k__
+			} else if ((fd = open(*argv, O_RDONLY | O_BINARY)) < 0) {
+#else
+ 			} else if ((fd = open(*argv, O_RDONLY)) < 0) {
+#endif
 				weprintf("open %s:", *argv);
 				ret = 1;
 				continue;

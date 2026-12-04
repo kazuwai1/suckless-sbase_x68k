@@ -84,6 +84,7 @@ LIBUTILOBJ =\
 	libutil/strsep.o\
 	libutil/strnsubst.o\
 	libutil/strtonum.o\
+	libutil/tmpdir.o\
 	libutil/unescape.o\
 	libutil/writeall.o
 
@@ -293,6 +294,7 @@ sbase-box: $(BIN)
 clean:
 	@cd tests && $(MAKE) clean
 	rm -f *.o
+	rm -f libutil/*.o
 	rm -f $(BIN) libutf.a libutil.a sbase-box sbase-$(VERSION).tar.gz
 	rm -f scripts/make
 	rm -f getconf.h bc.c

@@ -28,6 +28,78 @@ static int xflag;
 static int many;
 static int mode;
 
+#ifdef __human68k__
+static int
+is_sjis_lead(unsigned char c)
+{
+	return (c >= 0x81 && c <= 0x9F) || (c >= 0xE0 && c <= 0xFC);
+}
+
+static size_t
+sjis_charlen(const char *s)
+{
+	if (is_sjis_lead((unsigned char)s[0]) && s[1] != '\0')
+		return 2;
+	return 1;
+}
+
+static int
+sjis_casecmp_n(const char *a, const char *b, size_t n, int icase)
+{
+	size_t i = 0;
+
+	while (i < n) {
+		unsigned char ca = (unsigned char)a[i];
+		unsigned char cb = (unsigned char)b[i];
+
+		if (is_sjis_lead(ca) && i + 1 < n && a[i + 1] != '\0') {
+			if (ca != cb || a[i + 1] != b[i + 1])
+				return 1;
+			i += 2;
+		} else if (is_sjis_lead(cb) && i + 1 < n && b[i + 1] != '\0') {
+			return 1;
+		} else {
+			if (icase) {
+				if (ca >= 'A' && ca <= 'Z') ca += 'a' - 'A';
+				if (cb >= 'A' && cb <= 'Z') cb += 'a' - 'A';
+			}
+			if (ca != cb)
+				return 1;
+			i += 1;
+		}
+	}
+	return 0;
+}
+
+static int
+sjis_streq(const char *s1, const char *s2, int icase)
+{
+	size_t len1 = strlen(s1);
+	size_t len2 = strlen(s2);
+
+	if (len1 != len2)
+		return 0;
+	return sjis_casecmp_n(s1, s2, len1, icase) == 0;
+}
+
+static const char *
+sjis_strstr(const char *haystack, const char *needle, int icase)
+{
+	size_t hlen = strlen(haystack);
+	size_t nlen = strlen(needle);
+	size_t pos = 0;
+
+	if (nlen == 0)
+		return haystack;
+	while (pos + nlen <= hlen) {
+		if (sjis_casecmp_n(haystack + pos, needle, nlen, icase) == 0)
+			return haystack + pos;
+		pos += sjis_charlen(haystack + pos);
+	}
+	return NULL;
+}
+#endif
+
 struct pattern {
 	regex_t preg;
 	SLIST_ENTRY(pattern) entry;
@@ -103,12 +175,20 @@ grep(FILE *fp, const char *str)
 		SLIST_FOREACH(pnode, &phead, entry) {
 			if (Fflag) {
 				if (xflag) {
-					if (!(iflag ? strcasecmp : strcmp)(buf, pnode->pattern)) {
+#ifdef __human68k__
+					if (sjis_streq(buf, pnode->pattern, iflag)) {
+#else
+ 					if (!(iflag ? strcasecmp : strcmp)(buf, pnode->pattern)) {
+#endif
 						match = 1;
 						break;
 					}
 				} else {
-					if ((iflag ? strcasestr : strstr)(buf, pnode->pattern)) {
+#ifdef __human68k__
+					if (sjis_strstr(buf, pnode->pattern, iflag)) {
+#else
+ 					if ((iflag ? strcasestr : strstr)(buf, pnode->pattern)) {
+#endif
 						match = 1;
 						break;
 					}

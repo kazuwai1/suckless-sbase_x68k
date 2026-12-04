@@ -22,6 +22,41 @@ static char     format[6] = "%*ld";
 static char    *sep = "\t";
 static regex_t  preg[3];
 
+#ifdef __human68k__
+static int
+is_sjis_lead(unsigned char c)
+{
+	return (c >= 0x81 && c <= 0x9F) || (c >= 0xE0 && c <= 0xFC);
+}
+
+static size_t
+sjis_strlen(const char *s)
+{
+	size_t i = 0, count = 0;
+
+	while (s[i] != '\0') {
+		if (is_sjis_lead((unsigned char)s[i]) && s[i + 1] != '\0')
+			i += 2;
+		else
+			i += 1;
+		count++;
+	}
+	return count;
+}
+
+static int
+is_eol(const char *p, size_t rem)
+{
+	if (rem == 0)
+		return 1;
+	if (p[0] == '\n')
+		return 1;
+	if (p[0] == '\r' && (rem == 1 || p[1] == '\n'))
+		return 1;
+	return 0;
+}
+#endif
+
 static int
 getsection(struct line *l, int *section)
 {
@@ -38,7 +73,11 @@ getsection(struct line *l, int *section)
 		}
 	}
 
+#ifdef __human68k__
+	if (is_eol(l->data + i, l->len - i))
+#else
 	if (!(l->len - i) || l->data[i] == '\n')
+#endif
 		*section = newsection;
 	else
 		sectionchanged = 0;
@@ -68,15 +107,37 @@ nl(const char *fname, FILE *fp)
 
 		switch (type[section]) {
 		case 't':
+#ifdef __human68k__
+			if (!is_eol(line.data, line.len))
+#else
 			if (line.data[0] != '\n')
+#endif
 				donumber = 1;
 			break;
 		case 'p':
+#ifdef __human68k__
+			{
+				size_t trim = line.len;
+				char saved[2];
+				while (trim > 0 && (line.data[trim - 1] == '\n' || line.data[trim - 1] == '\r'))
+					trim--;
+				saved[0] = line.data[trim];
+				line.data[trim] = '\0';
+				if (!regexec(preg + section, line.data, 0, NULL, 0))
+					donumber = 1;
+				line.data[trim] = saved[0];
+			}
+#else
 			if (!regexec(preg + section, line.data, 0, NULL, 0))
 				donumber = 1;
+#endif
 			break;
 		case 'a':
+#ifdef __human68k__
+			if (is_eol(line.data, line.len) && bl < blines) {
+#else
 			if (line.data[0] == '\n' && bl < blines) {
+#endif
 				++bl;
 			} else {
 				donumber = 1;
@@ -125,7 +186,11 @@ main(int argc, char *argv[])
 
 	ARGBEGIN {
 	case 'd':
+#ifdef __human68k__
+		switch (sjis_strlen((d = EARGF(usage())))) {
+#else
 		switch (utflen((d = EARGF(usage())))) {
+#endif
 		case 0:
 			eprintf("empty logical page delimiter\n");
 		case 1:

@@ -62,7 +62,11 @@ mdchecklist(FILE *listfp, struct crypt_ops *ops, uint8_t *md, size_t sz,
 		file += 2;
 		for (p = file; *p && *p != '\n' && *p != '\r'; p++); /* strip newline */
 		*p = '\0';
-		if ((fd = open(file, O_RDONLY)) < 0) {
+#ifdef __human68k__
+		if ((fd = open(file, O_RDONLY | O_BINARY)) < 0) {
+#else
+ 		if ((fd = open(file, O_RDONLY)) < 0) {
+#endif
 			weprintf("open %s:", file);
 			(*noread)++;
 			continue;
@@ -143,7 +147,11 @@ cryptmain(int argc, char *argv[], struct crypt_ops *ops, uint8_t *md, size_t sz)
 			if ((*argv)[0] == '-' && !(*argv)[1]) {
 				*argv = "<stdin>";
 				fd = 0;
-			} else if ((fd = open(*argv, O_RDONLY)) < 0) {
+#ifdef __human68k__
+			} else if ((fd = open(*argv, O_RDONLY | O_BINARY)) < 0) {
+#else
+ 			} else if ((fd = open(*argv, O_RDONLY)) < 0) {
+#endif
 				weprintf("open %s:", *argv);
 				ret = 1;
 				continue;

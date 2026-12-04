@@ -6,6 +6,14 @@
 
 #define is_odigit(c)  ('0' <= c && c <= '7')
 
+#ifdef __human68k__
+static int
+is_sjis_lead(unsigned char c)
+{
+	return (c >= 0x81 && c <= 0x9F) || (c >= 0xE0 && c <= 0xFC);
+}
+#endif
+
 size_t
 unescape(char *s)
 {
@@ -27,6 +35,13 @@ unescape(char *s)
 	char *r, *w;
 
 	for (r = w = s; *r;) {
+#ifdef __human68k__
+		if (is_sjis_lead((unsigned char)*r) && r[1] != '\0') {
+			*w++ = *r++;
+			*w++ = *r++;
+			continue;
+		}
+#endif
 		if (*r != '\\') {
 			*w++ = *r++;
 			continue;
@@ -40,13 +55,13 @@ unescape(char *s)
 			for (q = 0, m = 3; m && is_odigit(*r); m--, r++)
 				q = q * 8 + (*r - '0');
 			*w++ = MIN(q, 255);
-		} else if (*r == 'x' && isxdigit(r[1])) {
+		} else if (*r == 'x' && isxdigit((unsigned char)r[1])) {
 			r++;
-			for (q = 0, m = 2; m && isxdigit(*r); m--, r++)
-				if (isdigit(*r))
+			for (q = 0, m = 2; m && isxdigit((unsigned char)*r); m--, r++)
+				if (isdigit((unsigned char)*r))
 					q = q * 16 + (*r - '0');
 				else
-					q = q * 16 + (tolower(*r) - 'a' + 10);
+					q = q * 16 + (tolower((unsigned char)*r) - 'a' + 10);
 			*w++ = q;
 		} else {
 			eprintf("invalid escape sequence '\\%c'\n", *r);

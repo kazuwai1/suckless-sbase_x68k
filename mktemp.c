@@ -9,22 +9,21 @@
 
 #ifdef __human68k__
 static int
-ends_with_sep(const char *s, size_t len)
+has_dir_sep(const char *s)
 {
-	size_t i = 0;
-	int last_is_sep = 0;
-
-	while (i < len) {
-		unsigned char c = (unsigned char)s[i];
+	while (*s) {
+		unsigned char c = (unsigned char)*s;
 		if ((c >= 0x81 && c <= 0x9F) || (c >= 0xE0 && c <= 0xFC)) {
-			last_is_sep = 0;
-			i += 2;
+			if (s[1] == '\0')
+				break;
+			s += 2;
 		} else {
-			last_is_sep = (c == '/' || c == '\\' || c == ':');
-			i += 1;
+			if (c == '/' || c == '\\' || c == ':')
+				return 1;
+			s += 1;
 		}
 	}
-	return last_is_sep;
+	return 0;
 }
 #endif
 
@@ -39,11 +38,12 @@ main(int argc, char *argv[])
 {
 	int dflag = 0, pflag = 0, qflag = 0, tflag = 0, uflag = 0, fd;
 #ifdef __human68k__
-	char *template = "tmXXXXXX", *tmpdir = "", *pdir,
+	char *template = "tmXXXXXX", *pdir = NULL,
+	     tmpdir[PATH_MAX], path[PATH_MAX];
 #else
 	char *template = "tmp.XXXXXXXXXX", *tmpdir = "", *pdir,
-#endif
 	     *p, path[PATH_MAX], tmp[PATH_MAX];
+#endif
 	size_t len;
 
 	ARGBEGIN {
@@ -72,38 +72,43 @@ main(int argc, char *argv[])
 	else if (argc == 1)
 		template = argv[0];
 
+#ifdef __human68k__
+	tmpdir[0] = '\0';
+	if (!argc || pflag || tflag) {
+		if (pflag && pdir && pdir[0] != '\0') {
+			len = estrlcpy(tmpdir, pdir, sizeof(tmpdir));
+			len = x68_trim_trailing_sep(tmpdir, len);
+		} else {
+			len = x68_get_tmpdir(tmpdir, sizeof(tmpdir), ".");
+			if (len == 0)
+				eprintf("tmpdir path too long\n");
+		}
+	}
+
+	if (strcmp(tmpdir, ".") == 0)
+		tmpdir[0] = '\0';
+
+	len = estrlcpy(path, tmpdir, sizeof(path));
+	if (len > 0 && !x68_ends_with_sep(path, len))
+		estrlcat(path, "\\", sizeof(path));
+
+	if (has_dir_sep(template)) {
+		if (tflag && !pflag)
+			eprintf("template must not contain directory separators in -t mode\n");
+	}
+#else
 	if (!argc || pflag || tflag) {
 		if ((p = getenv("TMPDIR")))
 			tmpdir = p;
-#ifdef __human68k__
-		else if ((p = getenv("TEMP")))
-			tmpdir = p;
-		else if ((p = getenv("TMP")))
-			tmpdir = p;
-		else if (pflag)
-			tmpdir = pdir;
-		else
-			tmpdir = "";
-#else
 		else if (pflag)
 			tmpdir = pdir;
 		else
 			tmpdir = "/tmp";
-#endif
 	}
 
-#ifdef __human68k__
-	if (strcmp(tmpdir, ".") == 0)
-		tmpdir = "";
-#endif
 	len = estrlcpy(path, tmpdir, sizeof(path));
-#ifdef __human68k__
-	if (len > 0 && !ends_with_sep(path, len))
-		estrlcat(path, "\\", sizeof(path));
-#else
 	if (path[0] && path[len - 1] != '/')
 		estrlcat(path, "/", sizeof(path));
-#endif
 
 	estrlcpy(tmp, template, sizeof(tmp));
 	p = dirname(tmp);
@@ -111,6 +116,8 @@ main(int argc, char *argv[])
 		if (tflag && !pflag)
 			eprintf("template must not contain directory separators in -t mode\n");
 	}
+#endif
+
 	estrlcat(path, template, sizeof(path));
 
 	if (dflag) {

@@ -39,25 +39,6 @@ has_path_sep(const char *s)
 }
 
 static int
-ends_with_sep(const char *s)
-{
-	size_t i = 0;
-	int last_is_sep = 0;
-
-	while (s[i]) {
-		unsigned char c = (unsigned char)s[i];
-		if (is_sjis_lead(c) && s[i + 1]) {
-			last_is_sep = 0;
-			i += 2;
-		} else {
-			last_is_sep = (c == '/' || c == '\\' || c == ':');
-			i += 1;
-		}
-	}
-	return last_is_sep;
-}
-
-static int
 canexec_path(const char *path)
 {
 	struct stat st;
@@ -98,8 +79,8 @@ try_dir_and_name(const char *dir, const char *name)
 	int k, found = 0;
 
 	if (dir && *dir) {
-		estrlcpy(full, dir, sizeof(full));
-		if (!ends_with_sep(full))
+		size_t dlen = estrlcpy(full, dir, sizeof(full));
+		if (!x68_ends_with_sep(full, dlen))
 			estrlcat(full, "\\", sizeof(full));
 		estrlcat(full, name, sizeof(full));
 	} else {
@@ -140,9 +121,15 @@ which(const char *path, const char *name)
 
 	ptr = p = enstrdup(3, path);
 	len = strlen(p);
-	for (i = 0; i < len + 1; i++) {
-		if (ptr[i] != ';' && ptr[i] != '\0')
+	for (i = 0; i <= len; ) {
+		if (i < len && is_sjis_lead((unsigned char)ptr[i]) && ptr[i + 1] != '\0') {
+			i += 2;
 			continue;
+		}
+		if (ptr[i] != ';' && ptr[i] != '\0') {
+			i++;
+			continue;
+		}
 		ptr[i] = '\0';
 		if (*p && strcmp(p, ".") != 0) {
 			if (try_dir_and_name(p, name)) {
@@ -152,6 +139,7 @@ which(const char *path, const char *name)
 			}
 		}
 		p = ptr + i + 1;
+		i++;
 	}
 	free(ptr);
 

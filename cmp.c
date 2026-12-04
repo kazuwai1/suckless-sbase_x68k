@@ -37,7 +37,11 @@ main(int argc, char *argv[])
 			argv[n] = "<stdin>";
 			fp[n] = stdin;
 		} else {
-			if (!(fp[n] = fopen(argv[n], "r"))) {
+#ifdef __human68k__
+			if (!(fp[n] = fopen(argv[n], "rb"))) {
+#else
+ 			if (!(fp[n] = fopen(argv[n], "r"))) {
+#endif
 				if (!sflag)
 					weprintf("fopen %s:", argv[n]);
 				return 2;

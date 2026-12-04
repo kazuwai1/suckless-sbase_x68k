@@ -60,6 +60,29 @@ valcmp(struct val *a, struct val *b)
 	return ret;
 }
 
+#ifdef __human68k__
+static int
+is_sjis_lead(unsigned char c)
+{
+	return (c >= 0x81 && c <= 0x9F) || (c >= 0xE0 && c <= 0xFC);
+}
+
+static size_t
+sjis_nlen(const char *s, size_t len)
+{
+	size_t i = 0, count = 0;
+
+	while (i < len && s[i] != '\0') {
+		if (is_sjis_lead((unsigned char)s[i]) && i + 1 < len && s[i + 1] != '\0')
+			i += 2;
+		else
+			i += 1;
+		count++;
+	}
+	return count;
+}
+#endif
+
 static void
 match(struct val *vstr, struct val *vregx, struct val *ret)
 {
@@ -92,7 +115,11 @@ match(struct val *vstr, struct val *vregx, struct val *ret)
 	} else {
 		regfree(&re);
 		str += matches[0].rm_so;
-		ret->num = utfnlen(str, matches[0].rm_eo - matches[0].rm_so);
+#ifdef __human68k__
+		ret->num = sjis_nlen(str, matches[0].rm_eo - matches[0].rm_so);
+#else
+ 		ret->num = utfnlen(str, matches[0].rm_eo - matches[0].rm_so);
+#endif
 		return;
 	}
 }

@@ -4,10 +4,10 @@ UNIX系OS向けのツール類である suckless sbase (の一部)を x68k 向�
 
 ## ビルド
 
-Makefileを用意しているので、elf2x68k を使用できるビルド環境で make を実行すればビルドできます。  
+Makefileを用意しているので、elf2x68k を使用できるビルド環境で make を実行すればビルドできます。HUPAIR対応の設定でビルドしています。
 出来上がった *.x をパスの通ったディレクトリにコピーして使用してください。  
 ビルドにあたって、以下のソフトウェア（ライブラリ）を使用しています。  
-    - 鬼車(正規表現ライブラリ); regex.h および ligonig.a  
+    - 鬼車(正規表現ライブラリ); regex.h および libonig.a  
     - libspawn(子プロセス起動用); spawn.h および libspawn.a  
 
 ## 移植したツールについて
@@ -15,7 +15,7 @@ Makefileを用意しているので、elf2x68k を使用できるビルド環境
 ITA TOOLBOX や gnu 系ツールなど、2026年現在でも github や vector 、retropc.net などから入手が容易なツールは移植対象から外しています。
 
 今のところ以下のツールがビルド対象です。  
-	basename, cal, cksum, cmp, dc, dirname, echo, , env, expr, false, grep, md5sum,   
+	basename, cal, cksum, cmp, dc, dirname, echo, env, expr, false, grep, md5sum,   
     mktemp, nl, od, pathchk, printenv, printf, pwd, seq,   
     sha1sum, sha224sum, sha256sum,sha384sum, sha512sum, sha512-224sum, sha512-256sum,   
     sort, sponge,test, time, true, tsort, uudecode, uuencode, which, xargs  
@@ -24,7 +24,26 @@ ITA TOOLBOX や gnu 系ツールなど、2026年現在でも github や vector �
 - suckless-sbase自体のライセンスは [LICENSE](./LICENSE)を参照ください  
 - 鬼車のライセンスは [COPYING](./COPYING_oniguruma) の記述を参照ください
 
+## 履歴
+### r1 → r2
+- **Shift_JIS（2バイト文字・ダメ文字）対応の強化**
+  - パス解析やエスケープシーケンス、文字列検索・比較処理において、Shift_JIS の2バイト目（`0x5C` 等）を誤認識して誤動作する不具合を修正しました（`basename`, `dirname`, `mktemp`, `sort`, `sponge`, `printf`, `xargs`, `which`, `grep`, `expr`, `nl`）。
+- **一時ファイル作成ディレクトリの検索仕様を統一**
+  - 一時ファイルを作成するコマンド（`mktemp`, `sponge`）において、環境変数を `TMPDIR` → `TEMP` → `TMP` の順で検索するようにしました。
+  - ディレクトリパスにドライブレターや Shift_JIS 文字が含まれる場合や、末尾の区切り文字（`\` / `/`）の有無に関わらず正しく動作するようにしました。
+- **CRLF（`CR+LF`）改行コードへの対応**
+  - Human68k 標準の `CR+LF` 改行テキストを扱った際に、行末の `CR` によって誤動作する不具合を修正しました（`xargs`, `nl`, `uudecode`）。
+- **バイナリファイル入出力の修正**
+  - バイナリデータを扱うコマンド（`uuencode`, `uudecode`, `cmp`, `od`, `cksum`, `md5sum`, `sha*sum`）で、ファイルをバイナリモードで開くように修正しました。
+
+### r1
+- とりあえず一通りビルドしてリリース
+
+
+
 以下はオリジナルの README の記述になります  
+
+---
 
 # sbase - suckless unix tools
 

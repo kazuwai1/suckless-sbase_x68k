@@ -32,7 +32,11 @@ parsefile(const char *fname)
 		return NULL;
 	}
 tropen:
+#ifdef __human68k__
+	return fopen(fname, "wb");
+#else
 	return fopen(fname, "w");
+#endif
 }
 
 static void
@@ -125,8 +129,12 @@ uudecodeb64(FILE *fp, FILE *outfp)
 					t = 6; /* expect 6 '=' */
 					continue;
 				}
+#ifdef __human68k__
+			} else if ((e = b64dt[(unsigned char)*pb]) == -1)
+#else
 			} else if ((e = b64dt[(int)*pb]) == -1)
-				eprintf("%d: invalid byte \"%c\"\n", l, *pb);
+#endif
+			eprintf("%d: invalid byte \"%c\"\n", l, *pb);
 			else if (e == -2) /* whitespace */
 				continue;
 			else if (t > 0) /* state is parsing pad/footer */
@@ -171,7 +179,12 @@ uudecode(FILE *fp, FILE *outfp)
 		/* trim newlines */
 		if (!len || bufb[len - 1] != '\n')
 			eprintf("no newline found, aborting\n");
+#ifdef __human68k__
+		while (len > 0 && (bufb[len - 1] == '\n' || bufb[len - 1] == '\r'))
+			bufb[--len] = '\0';
+#else
 		bufb[len - 1] = '\0';
+#endif
 
 		/* check for last line */
 		if ((i = DEC(*p)) <= 0)
@@ -212,7 +225,13 @@ uudecode(FILE *fp, FILE *outfp)
 	/* check for end or fail */
 	if ((len = getline(&bufb, &n, fp)) < 0)
 		eprintf("getline:");
+#ifdef __human68k__
+	while (len > 0 && (bufb[len - 1] == '\n' || bufb[len - 1] == '\r'))
+		bufb[--len] = '\0';
+	if (strcmp(bufb, "end") != 0)
+#else
 	if (len < 3 || strncmp(bufb, "end", 3) || bufb[3] != '\n')
+#endif
 		eprintf("invalid uudecode footer \"end\" not found\n");
 	free(bufb);
 }

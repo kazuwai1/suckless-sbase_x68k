@@ -62,6 +62,12 @@ slurp_stdin(void)
 	if (ferror(stdin))
 		eprintf("getc <stdin>:");
 }
+
+static int
+is_sjis_lead(unsigned char c)
+{
+	return (c >= 0x81 && c <= 0x9F) || (c >= 0xE0 && c <= 0xFC);
+}
 #endif
 
 static int
@@ -98,14 +104,17 @@ eatspace(void)
 	int ch;
 
 	while ((ch = inputc()) != EOF) {
-		if (nulflag || !(ch == ' ' || ch == '\t' || ch == '\n')) {
 #ifdef __human68k__
+		if (nulflag || !(ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r')) {
 			inpos--;
-#else
-			ungetc(ch, stdin);
-#endif
 			return ch;
 		}
+#else
+		if (nulflag || !(ch == ' ' || ch == '\t' || ch == '\n')) {
+			ungetc(ch, stdin);
+			return ch;
+		}
+#endif
 	}
 	return -1;
 }
@@ -116,6 +125,20 @@ parsequote(int q)
 	int ch;
 
 	while ((ch = inputc()) != EOF) {
+#ifdef __human68k__
+		if (is_sjis_lead((unsigned char)ch)) {
+			int ch2 = inputc();
+			fillargbuf(ch);
+			argbpos++;
+			if (ch2 != EOF && ch2 != '\n' && ch2 != '\r') {
+				fillargbuf(ch2);
+				argbpos++;
+			}
+			continue;
+		}
+		if (ch == '\r')
+			continue;
+#endif
 		if (ch == q)
 			return 0;
 		if (ch != '\n') {
@@ -160,11 +183,27 @@ poparg(void)
 				goto fill;
 		}
 
+#ifdef __human68k__
+		if (is_sjis_lead((unsigned char)ch)) {
+			int ch2 = inputc();
+			fillargbuf(ch);
+			argbpos++;
+			if (ch2 != EOF) {
+				fillargbuf(ch2);
+				argbpos++;
+			}
+			continue;
+		}
+#endif
+
 		switch (ch) {
 		case ' ':
 		case '\t':
 			if (Iflag)
 				goto fill;
+#ifdef __human68k__
+		case '\r':
+#endif
 		case '\n':
 			goto out;
 		case '\'':

@@ -40,6 +40,71 @@ static char *fieldsep = NULL;
 static size_t fieldseplen = 0;
 static struct column col1, col2;
 
+#ifdef __human68k__
+static int
+is_sjis_lead(unsigned char c)
+{
+	return (c >= 0x81 && c <= 0x9F) || (c >= 0xE0 && c <= 0xFC);
+}
+
+static size_t
+sjis_charlen(const char *s, size_t len)
+{
+	if (len >= 2 && is_sjis_lead((unsigned char)s[0]) && s[1] != '\0')
+		return 2;
+	return 1;
+}
+
+static char *
+sjis_memmem(const char *haystack, size_t hlen, const char *needle, size_t nlen)
+{
+	size_t pos = 0;
+
+	if (nlen == 0)
+		return (char *)haystack;
+	if (hlen < nlen)
+		return NULL;
+
+	while (pos + nlen <= hlen) {
+		if (memcmp(haystack + pos, needle, nlen) == 0)
+			return (char *)(haystack + pos);
+		pos += sjis_charlen(haystack + pos, hlen - pos);
+	}
+	return NULL;
+}
+
+static unsigned int
+next_sjis_code(const char *s, size_t len, size_t *off)
+{
+	unsigned char c1;
+
+	if (*off >= len)
+		return 0;
+	c1 = (unsigned char)s[*off];
+	if (is_sjis_lead(c1) && *off + 1 < len && s[*off + 1] != '\0') {
+		unsigned char c2 = (unsigned char)s[*off + 1];
+		*off += 2;
+		return ((unsigned int)c1 << 8) | c2;
+	}
+	*off += 1;
+	return c1;
+}
+
+static int
+is_sjis_ignorable(unsigned int ch, int flags)
+{
+	if (ch >= 0x100)
+		return 0;
+	if ((flags & MOD_D) && (flags & MOD_I))
+		return (!isblank((int)ch) && !isalnum((int)ch)) || !isprint((int)ch);
+	if (flags & MOD_D)
+		return !isblank((int)ch) && !isalnum((int)ch);
+	if (flags & MOD_I)
+		return !isprint((int)ch);
+	return 0;
+}
+#endif
+
 static void
 skipblank(struct line *a)
 {
@@ -65,7 +130,11 @@ skipcolumn(struct line *a, int skip_to_next_col)
 	char *s;
 
 	if (fieldsep) {
-		if ((s = memmem(a->data, a->len, fieldsep, fieldseplen))) {
+#ifdef __human68k__
+		if ((s = sjis_memmem(a->data, a->len, fieldsep, fieldseplen))) {
+#else
+ 		if ((s = memmem(a->data, a->len, fieldsep, fieldseplen))) {
+#endif
 			if (skip_to_next_col)
 				s += fieldseplen;
 			a->len -= s - a->data;
@@ -83,7 +152,9 @@ skipcolumn(struct line *a, int skip_to_next_col)
 static void
 columns(struct line *line, const struct keydef *kd, struct column *col)
 {
+#ifndef __human68k__
 	Rune r;
+#endif
 	struct line start, end;
 	size_t utflen, rlen;
 	int i;
@@ -95,7 +166,11 @@ columns(struct line *line, const struct keydef *kd, struct column *col)
 	if (kd->flags & MOD_STARTB)
 		skipblank(&start);
 	for (utflen = 0; start.len > 1 && utflen < kd->start_char - 1;) {
-		rlen = chartorune(&r, start.data);
+#ifdef __human68k__
+		rlen = sjis_charlen(start.data, start.len - 1);
+#else
+ 		rlen = chartorune(&r, start.data);
+#endif
 		start.data += rlen;
 		start.len -= rlen;
 		utflen++;
@@ -110,7 +185,11 @@ columns(struct line *line, const struct keydef *kd, struct column *col)
 			skipblank(&end);
 		if (kd->end_char) {
 			for (utflen = 0; end.len > 1 && utflen < kd->end_char;) {
-				rlen = chartorune(&r, end.data);
+#ifdef __human68k__
+				rlen = sjis_charlen(end.data, end.len - 1);
+#else
+ 				rlen = chartorune(&r, end.data);
+#endif
 				end.data += rlen;
 				end.len -= rlen;
 				utflen++;
@@ -135,6 +214,30 @@ columns(struct line *line, const struct keydef *kd, struct column *col)
 static int
 skipmodcmp(struct line *a, struct line *b, int flags)
 {
+#ifdef __human68k__
+	unsigned int c1, c2;
+	size_t offa = 0, offb = 0;
+
+	do {
+		c1 = next_sjis_code(a->data, a->len, &offa);
+		c2 = next_sjis_code(b->data, b->len, &offb);
+
+		if (flags & (MOD_D | MOD_I)) {
+			while (c1 && is_sjis_ignorable(c1, flags))
+				c1 = next_sjis_code(a->data, a->len, &offa);
+			while (c2 && is_sjis_ignorable(c2, flags))
+				c2 = next_sjis_code(b->data, b->len, &offb);
+		}
+		if (flags & MOD_F) {
+			if (c1 < 0x100)
+				c1 = (unsigned char)toupper((int)c1);
+			if (c2 < 0x100)
+				c2 = (unsigned char)toupper((int)c2);
+		}
+	} while (c1 && c1 == c2);
+
+	return (c1 > c2) - (c1 < c2);
+#else
 	Rune r1, r2;
 	size_t offa = 0, offb = 0;
 
@@ -171,6 +274,7 @@ skipmodcmp(struct line *a, struct line *b, int flags)
 	} while (r1 && r1 == r2);
 
 	return r1 - r2;
+#endif
 }
 
 static int

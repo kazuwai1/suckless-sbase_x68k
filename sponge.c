@@ -18,8 +18,8 @@ int
 main(int argc, char *argv[])
 {
 #ifdef __human68k__
+	char tmpdir[PATH_MAX];
 	char tmp[PATH_MAX];
-	const char *tmpdir;
 	size_t len;
 #else
 	char tmp[] = "/tmp/sponge-XXXXXX";
@@ -35,22 +35,22 @@ main(int argc, char *argv[])
 		usage();
 
 #ifdef __human68k__
-	tmpdir = getenv("TEMP");
-	if (!tmpdir || !*tmpdir)
-		tmpdir = getenv("TMP");
-	if (tmpdir && *tmpdir) {
-		len = strlen(tmpdir);
-		if (tmpdir[len - 1] == '/' || tmpdir[len - 1] == '\\' || tmpdir[len - 1] == ':')
-			snprintf(tmp, sizeof(tmp), "%ssponge-XXXXXX", tmpdir);
-		else
-			snprintf(tmp, sizeof(tmp), "%s\\sponge-XXXXXX", tmpdir);
+	len = x68_get_tmpdir(tmpdir, sizeof(tmpdir), ".");
+	if (len == 0)
+		eprintf("tmpdir path too long\n");
+
+	if (strcmp(tmpdir, ".") == 0) {
+		estrlcpy(tmp, "spXXXXXX", sizeof(tmp));
 	} else {
-		strcpy(tmp, "sponge-XXXXXX");
+		estrlcpy(tmp, tmpdir, sizeof(tmp));
+		if (!x68_ends_with_sep(tmp, len))
+			estrlcat(tmp, "\\", sizeof(tmp));
+		estrlcat(tmp, "spXXXXXX", sizeof(tmp));
 	}
 #endif
 
 	if ((tmpfd = mkstemp(tmp)) < 0)
-		eprintf("mkstemp:");
+		eprintf("mkstemp %s:", tmp);
 #ifndef __human68k__
 	unlink(tmp);
 #endif
@@ -61,11 +61,21 @@ main(int argc, char *argv[])
 #endif
 		return 1;
 	}
-	if (lseek(tmpfd, 0, SEEK_SET) < 0)
+	if (lseek(tmpfd, 0, SEEK_SET) < 0) {
+#ifdef __human68k__
+		close(tmpfd);
+		unlink(tmp);
+#endif
 		eprintf("lseek:");
+	}
 
-	if ((fd = creat(argv[0], 0666)) < 0)
+	if ((fd = creat(argv[0], 0666)) < 0) {
+#ifdef __human68k__
+		close(tmpfd);
+		unlink(tmp);
+#endif
 		eprintf("creat %s:", argv[0]);
+	}
 	if (concat(tmpfd, "<tmpfile>", fd, argv[0]) < 0) {
 #ifdef __human68k__
 		close(tmpfd);

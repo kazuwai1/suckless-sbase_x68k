@@ -117,7 +117,11 @@ main(int argc, char *argv[])
 	if (argc == 1 || !strcmp(argv[0], "-")) {
 		uuencode_f(stdin, argv[0], "<stdin>");
 	} else {
+#ifdef __human68k__
+		if (!(fp = fopen(argv[0], "rb")))
+#else
 		if (!(fp = fopen(argv[0], "r")))
+#endif
 			eprintf("fopen %s:", argv[0]);
 		uuencode_f(fp, argv[1], argv[0]);
 	}
