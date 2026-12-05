@@ -12,10 +12,17 @@ b64e(unsigned char *b)
 	unsigned int o, p = b[2] | (b[1] << 8) | (b[0] << 16);
 	const char b64et[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
+#ifdef __human68k__
+	o = b64et[(p >> 18) & 0x3f];
+	o = (o << 8) | b64et[(p >> 12) & 0x3f];
+	o = (o << 8) | b64et[(p >> 6) & 0x3f];
+	o = (o << 8) | b64et[p & 0x3f];
+#else
 	o = b64et[p & 0x3f]; p >>= 6;
 	o = (o << 8) | b64et[p & 0x3f]; p >>= 6;
 	o = (o << 8) | b64et[p & 0x3f]; p >>= 6;
 	o = (o << 8) | b64et[p & 0x3f];
+#endif
 
 	return o;
 }
@@ -28,9 +35,15 @@ uuencodeb64(FILE *fp, const char *name, const char *s)
 	unsigned char buf[45], *pb;
 	unsigned int out[sizeof(buf)/3 + 1], *po;
 
+#ifdef __human68k__
+	if (fstat(fileno(fp), &st) < 0)
+		st.st_mode = 0644;
+	printf("begin-base64 %o %s\n", (unsigned int)(st.st_mode & 0777), name);
+	#else
 	if (fstat(fileno(fp), &st) < 0)
 		eprintf("fstat %s:", s);
 	printf("begin-base64 %o %s\n", st.st_mode & 0777, name);
+#endif
 	/* write line by line */
 	while ((n = fread(buf, 1, sizeof(buf), fp))) {
 		/* clear old buffer if converting with non-multiple of 3 */
@@ -42,12 +55,21 @@ uuencodeb64(FILE *fp, const char *name, const char *s)
 			*po++ = b64e(pb);
 		if (m != 0) {
 			unsigned int mask = 0xffffffff, dest = 0x3d3d3d3d;
+#ifdef __human68k__
+			mask <<= ((3-m) << 3);
+#else
 			/* m==2 -> 0x00ffffff; m==1 -> 0x0000ffff */
 			mask >>= ((3-m) << 3);
+#endif
 			po[-1] = (po[-1] & mask) | (dest & ~mask);
 		}
+#ifdef __human68k__
+		fwrite(out, 1, (po - out) * sizeof(unsigned int), stdout);
+		putchar('\n');
+#else
 		*po++ = '\n';
 		fwrite(out, 1, (po - out) * sizeof(unsigned int) - 3, stdout);
+#endif
 	}
 	if (ferror(fp))
 		eprintf("'%s' read error:", s);
@@ -62,9 +84,15 @@ uuencode(FILE *fp, const char *name, const char *s)
 	ssize_t n;
 	int ch;
 
+#ifdef __human68k__
+	if (fstat(fileno(fp), &st) < 0)
+		st.st_mode = 0644;
+	printf("begin %o %s\n", (unsigned int)(st.st_mode & 0777), name);
+#else
 	if (fstat(fileno(fp), &st) < 0)
 		eprintf("fstat %s:", s);
 	printf("begin %o %s\n", st.st_mode & 0777, name);
+#endif
 	while ((n = fread(buf, 1, sizeof(buf), fp))) {
 		ch = ' ' + (n & 0x3f);
 		putchar(ch == ' ' ? '`' : ch);

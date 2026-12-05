@@ -99,7 +99,13 @@ uudecodeb64(FILE *fp, FILE *outfp)
 
 	while ((n = fread(bufb, 1, sizeof(bufb), fp))) {
 		for (pb = bufb, po = out; pb < bufb + n; pb++) {
+#ifdef __human68k__
+			if (*pb == '\r') {
+				continue;
+			} else if (*pb == '\n') {
+#else
 			if (*pb == '\n') {
+#endif
 				l++;
 				continue;
 			} else if (*pb == '=') {
@@ -248,7 +254,7 @@ main(int argc, char *argv[])
 	FILE *fp = NULL, *nfp = NULL;
 	mode_t mode = 0;
 	int ret = 0;
-	char *fname, *header, *ifname, *ofname = NULL;
+	char *fname = NULL, *header, *ifname, *ofname = NULL;
 	void (*d) (FILE *, FILE *) = NULL;
 
 	ARGBEGIN {
