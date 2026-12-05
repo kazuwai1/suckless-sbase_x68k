@@ -21,10 +21,18 @@ intcmp(char *a, char *b)
 	if (!*a || !*b)
 		goto noint;
 	for (s = a; *s; s++)
+#ifdef __human68k__
+		if (!isdigit((unsigned char)*s))
+#else
 		if (!isdigit(*s))
+#endif
 			goto noint;
 	for (s = b; *s; s++)
+#ifdef __human68k__
+		if (!isdigit((unsigned char)*s))
+#else		
 		if (!isdigit(*s))
+#endif
 			goto noint;
 
 	while (*a == '0') a++;

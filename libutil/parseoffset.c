@@ -14,7 +14,11 @@ parseoffset(const char *str)
 	char *end;
 
 	/* strictly check what strtol() usually would let pass */
+#ifdef __human68k__
+	if (!str || !*str || isspace((unsigned char)*str) || *str == '+' || *str == '-') {
+#else
 	if (!str || !*str || isspace(*str) || *str == '+' || *str == '-') {
+#endif
 		weprintf("parseoffset %s: invalid value\n", str);
 		return -1;
 	}

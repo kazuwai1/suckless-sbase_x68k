@@ -103,4 +103,5 @@ int x68_stat(const char *path, struct stat *buf);
 size_t x68_trim_trailing_sep(char *buf, size_t len);
 int x68_ends_with_sep(const char *s, size_t len);
 size_t x68_get_tmpdir(char *buf, size_t size, const char *fallback);
+ssize_t getline(char **, size_t *, FILE *);
 #endif

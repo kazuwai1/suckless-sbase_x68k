@@ -31,7 +31,10 @@ static void spawn(void);
 static size_t argbsz;
 static size_t argbpos;
 static size_t maxargs;
-static size_t curprocs, maxprocs = 1;
+#ifndef __human68k__
+static size_t curprocs;
+#endif
+static size_t maxprocs = 1;
 static int    nerrors;
 static int    nulflag, nflag, pflag, rflag, tflag, xflag, Iflag;
 static char  *argb;
@@ -367,7 +370,7 @@ main(int argc, char *argv[])
 	size_t argsz, argmaxsz;
 	size_t arglen, a;
 	char *arg = "";
-	char *replstr;
+	char *replstr = NULL;
 
 #ifdef __human68k__
 	argmaxsz = 8192;

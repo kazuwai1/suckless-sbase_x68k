@@ -91,7 +91,11 @@ add_edge(struct vertex *from, struct vertex* to)
 static void
 load_graph(FILE *fp)
 {
+#ifdef __human68k__
+#define SKIP(VAR, START, FUNC)  for (VAR = START; *VAR && FUNC((unsigned char)*VAR); VAR++)
+#else
 #define SKIP(VAR, START, FUNC)  for (VAR = START; FUNC(*VAR) && *VAR; VAR++)
+#endif
 #define TOKEN_END(P)            do { if (*P) *P++ = 0; else P = 0; } while (0)
 
 	char *line = 0;
@@ -100,7 +104,7 @@ load_graph(FILE *fp)
 	char *p;
 	char *name;
 	struct vertex *from = 0;
-
+	
 	while ((len = getline(&line, &size, fp)) != -1) {
 		if (line[len - 1] == '\n')
 			line[--len] = 0;
