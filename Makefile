@@ -101,6 +101,7 @@ LIBUTILNOBUILDOBJ =\
 LIB = libutf.a libutil.a libspawn.a libonig.a
 
 BIN =\
+	bc\
 	basename\
 	cal\
 	cksum\
@@ -139,9 +140,18 @@ BIN =\
 	which\
 	xargs
 
+# 浮動小数点printfが必要なコマンド（従来通りのLDFLAGSを使用）
+FLOAT_BIN =\
+	printf\
+	seq\
+	time
+
+# それ以外のコマンド（-specs=nano.specs を追加して軽量ライブラリをリンク）
+NANO_BIN = $(filter-out $(FLOAT_BIN), $(BIN))
+$(NANO_BIN): LDFLAGS += -specs=nano.specs
+
 # 後回し(put off)
 PUTOFF_BIN =\
-	bc\
 	ed\
 	find\
 	make/make\
@@ -240,8 +250,24 @@ $(OBJ) $(BIN): $(HDR)
 .c:
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(LIB)
 
-bc: bc.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ bc.c $(LIB)
+# bc: dc engine is embedded via dc_embed.c (no pipe/fork on Human68k).
+# bc is kept out of BIN for now so that sbase-box is not affected;
+# nano.specs is applied to this target explicitly instead.
+bc: bc.o dc_embed.o $(LIB)
+	$(CC) $(LDFLAGS) -o $@ bc.o dc_embed.o $(LIB)
+
+bc.o: bc.c bc_library.h $(HDR)
+dc_embed.o: dc_embed.c dc.c $(HDR)
+
+bc.c: bc.y
+	yacc $(YFLAGS) bc.y
+	mv y.tab.c bc.c
+
+bc_library.h: bc.library
+	{ echo 'static const char bc_library[] ='; \
+	  od -An -v -tx1 bc.library | \
+	    sed 's/ \([0-9a-f][0-9a-f]\)/\\x\1/g; s/^/"/; s/$$/"/'; \
+	  echo ';'; } > $@
 
 $(MAKEOBJ): make/make.h
 
@@ -280,7 +306,7 @@ tests: all
 
 dist: clean
 	mkdir -p sbase
-	cp LICENSE Makefile README TODO config.mk *.c *.1 *.h  sbase
+	cp LICENSE Makefile README TODO config.mk *.c *.1 *.h bc.y dc_embed.c bc.library  sbase
 	cp -R libutf libutil make scripts tests sbase
 	mv sbase sbase-$(VERSION)
 	tar -cf sbase-$(VERSION).tar sbase-$(VERSION)
@@ -297,7 +323,7 @@ clean:
 	rm -f libutil/*.o
 	rm -f $(BIN) libutf.a libutil.a sbase-box sbase-$(VERSION).tar.gz
 	rm -f scripts/make
-	rm -f getconf.h bc.c
+	rm -f getconf.h bc bc.c bc_library.h
 	rm -f proto
 	rm -rf build
 
