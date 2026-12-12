@@ -15,16 +15,27 @@ Makefileを用意しているので、elf2x68k を使用できるビルド環境
 ITA TOOLBOX や gnu 系ツールなど、2026年現在でも github や vector 、retropc.net などから入手が容易なツールは移植対象から外しています。
 
 今のところ以下のツールがビルド対象です。  
-	basename, cal, cksum, cmp, dc, dirname, echo, env, expr, false, grep, md5sum,   
+    ```
+    basename, bc, cal, cksum, cmp, dc, dirname, echo, env, expr, false, grep, md5sum,   
     mktemp, nl, od, pathchk, printenv, printf, pwd, seq,   
     sha1sum, sha224sum, sha256sum,sha384sum, sha512sum, sha512-224sum, sha512-256sum,   
     sort, sponge,test, time, true, tsort, uudecode, uuencode, which, xargs  
+    ```
 
 ## ライセンス
 - suckless-sbase自体のライセンスは [LICENSE](./LICENSE)を参照ください  
 - 鬼車のライセンスは [COPYING](./COPYING_oniguruma) の記述を参照ください
 
 ## 履歴
+
+### r2 → r3
+- **ビルド条件の見直し**
+  - 以下のコマンド以外hは `-specs=nano.specs` を設定してバイナリサイズを小さくした
+    -	`nano.specs`を指定してないコマンド : `printf` , `seq` , `time`
+- 以下のコマンドをビルドターゲットに追加
+  - bc
+    - bc は シャープのCコンパイラの Basic to C Coverter とコマンド名が被っているのでご注意ください。
+
 ### r1 → r2
 - **Shift_JIS（2バイト文字・ダメ文字）対応の強化**
   - パス解析やエスケープシーケンス、文字列検索・比較処理において、Shift_JIS の2バイト目（`0x5C` 等）を誤認識して誤動作する不具合を修正しました（`basename`, `dirname`, `mktemp`, `sort`, `sponge`, `printf`, `xargs`, `which`, `grep`, `expr`, `nl`）。
