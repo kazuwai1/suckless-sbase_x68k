@@ -10,6 +10,7 @@
 /basename
 /bc
 /bc.c
+/bc_library.h
 /cal
 /cat
 /chgrp
@@ -112,3 +113,4 @@
 /tests/test.lst
 /.agents/
 /.vscode/
+/designreview/
