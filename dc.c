@@ -12,7 +12,7 @@
 #include "util.h"
 
 #define NDIGITS 10
-#define REGSIZ 16
+#define REGSIZ 32
 #define HASHSIZ 128
 
 enum {
@@ -1388,6 +1388,8 @@ addinput(FILE *fp, char *s)
 static void
 delinput(int cmd, int n)
 {
+	struct input *ip;
+
 	if (n < 0)
 		error("Q command requires a number >= 0");
 	while (n-- > 0) {
@@ -1396,7 +1398,9 @@ delinput(int cmd, int n)
 		if (input->fp)
 			fclose(input->fp);
 		free(input->buf);
-		input = input->next;
+		ip = input;
+		input = ip->next;
+		free(ip);
 		if (!input)
 			exit(0);
 	}
@@ -1713,6 +1717,16 @@ string(char *dst, int *np)
 			}
 		case '[':
 		default:
+#ifdef __human68k__
+			if ((((ch & 0xff) >= 0x81 && (ch & 0xff) <= 0x9f) ||
+			     ((ch & 0xff) >= 0xe0 && (ch & 0xff) <= 0xfc)) &&
+			    *input->s != '\0') {
+				dst = erealloc(dst, n + 2);
+				dst[n++] = ch;
+				dst[n++] = *input->s++;
+				break;
+			}
+#endif
 		copy:
 			dst = erealloc(dst, n + 1);
 			dst[n++] = ch;

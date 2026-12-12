@@ -16,6 +16,14 @@
 
 #define DIGITS   "0123456789ABCDEF"
 #define NESTED_MAX 32
+#define BC_BUFSIZ 8192
+#define BC_ID_MAX 29
+
+#ifdef __human68k__
+void dc_init(int);
+void dc_eval_str(char *);
+#include "bc_library.h"
+#endif
 
 #define funid(f) ((f)[0] - 'a' + 1)
 
@@ -58,7 +66,7 @@ static int lineno, nerr, flowid;
 static jmp_buf recover;
 static int nested, inhome;
 static Macro macros[NESTED_MAX];
-int cflag, dflag, lflag, sflag;
+int cflag, dflag, eflag, lflag, pflag, sflag;
 
 static char *dcprog = "dc";
 
@@ -66,7 +74,7 @@ static char *dcprog = "dc";
 
 %union {
 	char *str;
-	char id[2];
+	char id[32];
 	Macro *macro;
 }
 
@@ -272,6 +280,12 @@ yyerror(char *s)
 static void
 writeout(char *s)
 {
+#ifdef __human68k__
+	if (!cflag) {
+		dc_eval_str(s);
+		return;
+	}
+#endif
 	if (write(1, s, strlen(s)) < 0)
 		goto err;
 	if (write(1, "\n", 1) < 0)
@@ -291,7 +305,7 @@ code(char *fmt, ...)
 	int c, len, room;
 
 	va_start(ap, fmt);
-	room = BUFSIZ;
+	room = BC_BUFSIZ;
 	for (s = buff; *fmt; s += len) {
 		len = 1;
 		if ((c = *fmt++) != '%')
@@ -460,14 +474,14 @@ forcode(Macro *d, char *init, char *cmp, char *inc, char *body)
 {
 	char *s;
 
-	s = code(sflag ? "[%s%ss.%s<%d>]s<%d>" : "[%s%ss.%s%c]s%c",
+	s = code((sflag || eflag) ? "[%s%ss.%s<%d>]s<%d>" : "[%s%ss.%s%c]s%c",
 	         body,
 	         inc,
 	         estrdup(cmp),
 	         d->id, d->id);
 	writeout(s);
 
-	s = code(sflag ? "%ss.%s<%d> " : "%ss.%s%c ",
+	s = code((sflag || eflag) ? "%ss.%s<%d> " : "%ss.%s%c ",
 	         init,
 	         cmp,
 	         d->id);
@@ -481,13 +495,13 @@ whilecode(Macro *d, char *cmp, char *body)
 {
 	char *s;
 
-	s = code(sflag ? "[%s%s<%d>]s<%d>" : "[%s%s%c]s%c",
+	s = code((sflag || eflag) ? "[%s%s<%d>]s<%d>" : "[%s%s%c]s%c",
 	         body,
 	         estrdup(cmp),
 	         d->id, d->id);
 	writeout(s);
 
-	s = code(sflag ? "%s<%d> " : "%s%c ",
+	s = code((sflag || eflag) ? "%s<%d> " : "%s%c ",
 	         cmp, d->id);
 	nested--;
 
@@ -499,11 +513,11 @@ ifcode(Macro *d, char *cmp, char *body)
 {
 	char *s;
 
-	s = code(sflag ? "[%s]s<%d>" : "[%s]s%c",
+	s = code((sflag || eflag) ? "[%s]s<%d>" : "[%s]s%c",
 	         body, d->id);
 	writeout(s);
 
-	s = code(sflag ? "%s<%d> " : "%s%c ",
+	s = code((sflag || eflag) ? "%s<%d> " : "%s%c ",
 	         cmp, d->id);
 	nested--;
 
@@ -591,17 +605,20 @@ iden(int ch)
 	char *bp;
 
 	ungetc(ch, filep);
-	for (bp = yytext; bp < &yytext[BUFSIZ]; ++bp) {
+	for (bp = yytext; bp < &yytext[BC_BUFSIZ]; ++bp) {
 		ch = getc(filep);
 		if (!isascii(ch) || !islower(ch))
 			break;
 		*bp = ch;
 	}
 
-	if (bp == &yytext[BUFSIZ])
+	if (bp == &yytext[BC_BUFSIZ])
 		yyerror("too long token");
 	*bp = '\0';
 	ungetc(ch, filep);
+
+	if (strlen(yytext) > BC_ID_MAX)
+		yyerror("identifier too long");
 
 	if (strlen(yytext) == 1) {
 		strcpy(yylval.id, yytext);
@@ -625,7 +642,7 @@ digits(char *bp)
 	int ch;
 	char *digits = DIGITS, *p;
 
-	while (bp < &yytext[BUFSIZ]) {
+	while (bp < &yytext[BC_BUFSIZ]) {
 		ch = getc(filep);
 		p = strchr(digits, ch);
 		if (!p)
@@ -633,7 +650,7 @@ digits(char *bp)
 		*bp++ = ch;
 	}
 
-	if (bp == &yytext[BUFSIZ])
+	if (bp == &yytext[BC_BUFSIZ])
 		return NULL;
 	ungetc(ch, filep);
 
@@ -660,7 +677,7 @@ number(int ch)
 		goto toolong;
 
 end:
-	if (bp ==  &yytext[BUFSIZ])
+	if (bp ==  &yytext[BC_BUFSIZ])
 		goto toolong;
 	*bp = '\0';
 	yylval.str = yytext;
@@ -677,13 +694,17 @@ string(int ch)
 {
 	char *bp;
 
-	for (bp = yytext; bp < &yytext[BUFSIZ]; ++bp) {
+	for (bp = yytext; bp < &yytext[BC_BUFSIZ]; ++bp) {
 		if ((ch = getc(filep)) == '"')
 			break;
+		if (ch == EOF)
+			yyerror("unterminated string");
+		if (ch == '\n')
+			lineno++;
 		*bp = ch;
 	}
 
-	if (bp == &yytext[BUFSIZ])
+	if (bp == &yytext[BC_BUFSIZ])
 		yyerror("too long string");
 	*bp = '\0';
 	yylval.str = estrdup(yytext);
@@ -766,11 +787,15 @@ comment(void)
 
 	for (;;) {
 		while ((c = getc(filep)) != '*') {
+			if (c == EOF)
+				yyerror("unterminated comment");
 			if (c == '\n')
 				lineno++;
 		}
 		if ((c = getc(filep)) == '/')
 			break;
+		if (c == EOF)
+			yyerror("unterminated comment");
 		ungetc(c, filep);
 	}
 }
@@ -807,6 +832,7 @@ repeat:
 	return 0;
 }
 
+#ifndef __human68k__
 static void
 spawn(void)
 {
@@ -838,6 +864,7 @@ spawn(void)
 		_Exit(2);
 	}
 }
+#endif
 
 static void
 run(void)
@@ -852,26 +879,45 @@ run(void)
 }
 
 static void
-bc(char *fname)
+bc_stream(FILE *fp, char *name)
 {
-	Macro *d;
-
 	lineno = 1;
 	nested = 0;
 
 	macro(HOME);
-	if (!fname) {
-		filename = "<stdin>";
-		filep = stdin;
-	} else {
-		filename = fname;
-		if ((filep = fopen(fname, "r")) == NULL)
-			eprintf("%s:", fname);
-	}
+	filename = name;
+	filep = fp;
 
 	run();
 	fclose(filep);
 }
+
+static void
+bc(char *fname)
+{
+	FILE *fp;
+
+	if (!fname) {
+		bc_stream(stdin, "<stdin>");
+	} else {
+		if ((fp = fopen(fname, "r")) == NULL)
+			eprintf("%s:", fname);
+		bc_stream(fp, fname);
+	}
+}
+
+#ifdef __human68k__
+static void
+bc_library_load(void)
+{
+	FILE *fp;
+
+	fp = fmemopen((void *)bc_library, sizeof(bc_library) - 1, "r");
+	if (!fp)
+		eprintf("opening bc.library:");
+	bc_stream(fp, "<bc.library>");
+}
+#endif
 
 static void
 usage(void)
@@ -884,6 +930,7 @@ main(int argc, char *argv[])
 {
 	ARGBEGIN {
 	case 'p':
+		pflag = 1;
 		dcprog = EARGF(usage());
 		break;
 	case 'c':
@@ -903,16 +950,33 @@ main(int argc, char *argv[])
 		usage();
 	} ARGEND
 
-	yytext = malloc(BUFSIZ);
-	buff = malloc(BUFSIZ);
+	yytext = malloc(BC_BUFSIZ);
+	buff = malloc(BC_BUFSIZ);
 	if (!yytext || !buff)
 		eprintf("out of memory\n");
 	flowid = 128;
 
+#ifdef __human68k__
+	if (pflag)
+		eprintf("-p not supported on Human68k\n");
+	/*
+	 * Always use the extended <id> register form for control-flow
+	 * macros.  The single-byte form uses register bytes >= 128,
+	 * which are indistinguishable from Shift_JIS lead bytes inside
+	 * dc macro strings and would break string() SJIS handling.
+	 * Compiled (-c) output therefore needs "dc -i" to run.
+	 */
+	eflag = 1;
+	if (!cflag)
+		dc_init(1);
+	if (lflag)
+		bc_library_load();
+#else
 	if (!cflag)
 		spawn();
 	if (lflag)
 		bc(PREFIX "/share/misc/bc.library");
+#endif
 
 	while (*argv)
 		bc(*argv++);
